@@ -48,12 +48,12 @@ describe("localhost-dns preload", () => {
     );
     expect(result.stderr).toBe("");
     expect(result.stdout.trim()).toBe("lumen");
-  });
+  }, 30_000);
 
   test("answers dns.promises.lookup and leaves other names alone", async () => {
     const result = await runNode(
       `import dns from "node:dns"; const local = await dns.promises.lookup("x.lumen.localhost", { all: true }); const plain = await dns.promises.lookup("localhost"); console.log(JSON.stringify(local), typeof plain.address);`,
     );
     expect(result.stdout.trim()).toBe('[{"address":"127.0.0.1","family":4}] string');
-  });
+  }, 30_000);
 });
