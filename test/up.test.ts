@@ -68,7 +68,11 @@ describe("planUp without portless.json", () => {
   test("skips Procfile stacks it cannot launch through package scripts", () => {
     const plan = planUp(detect(fixture("kettle-procfile")), "fix/x", fakeUrl, undefined);
     expect(plan.launches).toEqual([]);
-    expect(plan.skipped).toEqual(["web", "worker", "api"]);
+    expect(plan.skipped.map((entry) => [entry.name, entry.reason])).toEqual([
+      ["web", "Procfile:web; start it yourself"],
+      ["worker", "Procfile:worker; start it yourself"],
+      ["api", "Procfile:api; start it yourself"],
+    ]);
   });
 });
 

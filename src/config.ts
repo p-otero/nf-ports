@@ -7,6 +7,7 @@ export type AppConfig = {
   readonly role?: StackRole;
   readonly portEnv?: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly skip?: boolean;
 };
 
 export type E2eSettings = {
@@ -59,7 +60,10 @@ const appConfig = (value: unknown, where: string): AppConfig => {
   const name = optionalString(value.name, `${where}.name`);
   const portEnv = optionalEnvName(value.portEnv, `${where}.portEnv`);
   const env = envMap(value.env, `${where}.env`);
+  const skip = value.skip;
+  if (skip !== undefined && typeof skip !== "boolean") throw new ConfigError(`${where}.skip must be true or false`);
   return {
+    ...(skip === true ? { skip } : {}),
     ...(name === undefined ? {} : { name }),
     ...(role === undefined ? {} : { role }),
     ...(portEnv === undefined ? {} : { portEnv }),
@@ -107,12 +111,17 @@ export const loadConfig = (root: string): NfpConfig => {
 export type TemplateContext = {
   readonly branch: string;
   readonly url: (reference: string) => string | null;
+  readonly port: (reference: string) => string | null;
 };
 
 export const expandTemplate = (template: string, context: TemplateContext, where: string): string =>
-  template.replace(/\{(branch|url:([^}]+))\}/g, (_match, token: string, reference: string | undefined) => {
-    if (token === "branch") return context.branch;
-    const url = context.url((reference ?? "").trim());
-    if (url === null) throw new ConfigError(`${where}: no app matches {url:${reference ?? ""}}`);
-    return url;
-  });
+  template.replace(
+    /\{(branch|(url|port):([^}]+))\}/g,
+    (_match, token: string, kind: string | undefined, reference: string | undefined) => {
+      if (token === "branch") return context.branch;
+      const wanted = (reference ?? "").trim();
+      const value = kind === "port" ? context.port(wanted) : context.url(wanted);
+      if (value === null) throw new ConfigError(`${where}: no app matches {${kind ?? ""}:${wanted}}`);
+      return value;
+    },
+  );

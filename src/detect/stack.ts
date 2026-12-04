@@ -1,5 +1,5 @@
 import { basename, join } from "node:path";
-import type { Evidence, PortFinding, PortOverride, Stack, StackRole } from "./types.ts";
+import type { Evidence, PortFinding, PortOverride, Stack, StackOrigin, StackRole } from "./types.ts";
 import { firstExisting, isPresent, isRecord, readJson, readText, stringRecord } from "./files.ts";
 import { type Framework, frameworks } from "./frameworks.ts";
 import { effectivePort, envPorts, scriptFlagPorts, sourcePorts } from "./ports.ts";
@@ -95,13 +95,16 @@ const resolveDevCommand = (directory: string, manifest: Manifest, name: string):
   return nxServeTarget(directory, name);
 };
 
-export const detectStack = (root: string, relativeDirectory: string): Stack | null => {
+export type NotLaunchable = { readonly reason: string };
+
+export const detectStack = (root: string, relativeDirectory: string, origin: StackOrigin): Stack | NotLaunchable => {
   const directory = join(root, relativeDirectory);
   const manifest = readManifest(directory);
-  if (!manifest) return null;
+  if (!manifest) return { reason: "no package.json" };
   const name = manifest.name ?? basename(directory);
   const devCommand = resolveDevCommand(directory, manifest, name);
-  if (!devCommand) return null;
+  if (!devCommand) return { reason: "no dev, start:dev, serve or start script" };
+  const script = /^package\.json#scripts\.(.+)$/.exec(devCommand.source)?.[1] ?? null;
 
   const framework = findFramework(directory, manifest);
   const prefix = relativeDirectory === "" ? "" : `${relativeDirectory}/`;
@@ -130,6 +133,8 @@ export const detectStack = (root: string, relativeDirectory: string): Stack | nu
   return {
     name,
     directory: relativeDirectory === "" ? "." : relativeDirectory,
+    origin,
+    script,
     role,
     framework: framework?.name ?? null,
     devCommand,
@@ -152,6 +157,8 @@ export const procfileStack = (entry: { name: string; command: string; source: st
   return {
     name: entry.name,
     directory: ".",
+    origin: "procfile",
+    script: null,
     role: procfileRole(entry.name),
     framework: null,
     devCommand: { value: entry.command, source: `${entry.source}:${entry.name}` },

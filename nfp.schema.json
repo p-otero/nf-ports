@@ -8,7 +8,7 @@
     "envName": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
     "env": {
       "type": "object",
-      "description": "Extra environment. Templates: {url:<app name, package, directory, front or back>}, {branch}.",
+      "description": "Extra environment. Templates: {url:<ref>}, {port:<ref>} (apps only), {branch}; <ref> is an app name, package, directory, front or back.",
       "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
       "additionalProperties": { "type": "string" }
     }
@@ -17,7 +17,7 @@
     "$schema": { "type": "string" },
     "apps": {
       "type": "object",
-      "description": "Per app, keyed by its directory relative to the repository root.",
+      "description": "Per app, keyed by its directory relative to the repository root (. for the root). Listing a directory that is not a workspace adds it as an app.",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
@@ -25,7 +25,8 @@
           "name": { "type": "string", "minLength": 1, "description": "portless name, e.g. api.myapp" },
           "role": { "enum": ["front", "back", "unknown"] },
           "portEnv": { "$ref": "#/definitions/envName", "description": "Variable the server listens on instead of PORT; nfp picks the port." },
-          "env": { "$ref": "#/definitions/env" }
+          "env": { "$ref": "#/definitions/env" },
+          "skip": { "type": "boolean", "description": "Leave this app out of nfp up." }
         }
       }
     },

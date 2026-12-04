@@ -1,0 +1,7 @@
+{
+  "name": "pier-deck-react",
+  "private": true,
+  "type": "module",
+  "scripts": { "start:dev": "vite" },
+  "devDependencies": { "vite": "7.2.2" }
+}

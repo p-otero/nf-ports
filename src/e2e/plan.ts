@@ -73,6 +73,10 @@ export const wrapperFor = (configPath: string): Wrapper => {
 export const desktopName = (branch: string): string =>
   `nfp-e2e-${(branch || "main").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60)}`;
 
+const portOutsideUp = (key: string) => (): never => {
+  throw new ConfigError(`nfp.json e2e.env.${key}: {port:...} only works in apps env; use {url:...} for e2e`);
+};
+
 export const planE2e = (
   report: DetectReport,
   up: UpPlan,
@@ -106,7 +110,7 @@ export const planE2e = (
   const extra = Object.fromEntries(
     Object.entries(config.e2e.env ?? {}).map(([key, template]) => [
       key,
-      expandTemplate(template, { branch: up.branch, url: lookup }, `nfp.json e2e.env.${key}`),
+      expandTemplate(template, { branch: up.branch, url: lookup, port: portOutsideUp(key) }, `nfp.json e2e.env.${key}`),
     ]),
   );
   const node = [nodeOptions, "--use-system-ca", `--import=${preloadUrl}`].filter(Boolean).join(" ");

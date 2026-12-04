@@ -1,0 +1,6 @@
+{
+  "name": "pier",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"]
+}

@@ -5,7 +5,7 @@ import { loadConfig } from "../config.ts";
 import { portlessCommand } from "../package.ts";
 import { detect } from "../detect/index.ts";
 import { isRecord, stringField } from "../detect/files.ts";
-import { formatBanner, type Launch, planUp, portPlaceholder, type UpPlan } from "./plan.ts";
+import { formatBanner, type Launch, planUp, portOf, portPlaceholder, type UpPlan } from "./plan.ts";
 
 const isWindows = process.platform === "win32";
 
@@ -43,8 +43,10 @@ export const resolvePortlessUrl = (name: string, prefix: string): string => {
   return url;
 };
 
-export const planFor = (root: string): UpPlan =>
-  planUp(detect(root), currentBranch(root), resolvePortlessUrl, process.env.NODE_OPTIONS, loadConfig(root));
+export const planFor = (root: string): UpPlan => {
+  const config = loadConfig(root);
+  return planUp(detect(root, config), currentBranch(root), resolvePortlessUrl, process.env.NODE_OPTIONS, config);
+};
 
 export const activeRouteUrls = (): Set<string> => {
   const result = portless(["list", "--json"]);
@@ -85,8 +87,20 @@ const allocatePorts = async (launches: readonly Launch[], taken: ReadonlySet<num
   return [port, ...(await allocatePorts(rest, port === null ? taken : new Set([...taken, port])))];
 };
 
+export const withPorts = (
+  env: Readonly<Record<string, string>>,
+  own: number | null,
+  ports: ReadonlyMap<string, number>,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(env).map(([key, value]) => {
+      const others = [...ports].reduce((text, [name, port]) => text.replaceAll(portOf(name), String(port)), value);
+      return [key, own === null ? others : others.replaceAll(portPlaceholder, String(own))];
+    }),
+  );
+
 export const withPort = (env: Readonly<Record<string, string>>, port: number): Record<string, string> =>
-  Object.fromEntries(Object.entries(env).map(([key, value]) => [key, value.replaceAll(portPlaceholder, String(port))]));
+  withPorts(env, port, new Map());
 
 const pipeWithPrefix = (stream: NodeJS.ReadableStream | null, label: string, write: (line: string) => void): void => {
   if (!stream) return;
@@ -109,11 +123,19 @@ const stopTree = (child: ChildProcess): void => {
   else child.kill("SIGTERM");
 };
 
-const launch = (entry: Launch, port: number | null): ChildProcess => {
-  const command = portlessCommand(["run", "--name", entry.name, ...(port === null ? [] : ["--app-port", String(port)])]);
+export const runArgs = (entry: Launch, port: number | null): string[] => [
+  ...(entry.script === null ? [] : ["--script", entry.script]),
+  "run",
+  "--name",
+  entry.name,
+  ...(port === null ? [] : ["--app-port", String(port)]),
+];
+
+const launch = (entry: Launch, port: number | null, ports: ReadonlyMap<string, number>): ChildProcess => {
+  const command = portlessCommand(runArgs(entry, port));
   const child = spawn(command.program, [...command.args], {
     cwd: entry.directory,
-    env: { ...process.env, ...(port === null ? entry.env : withPort(entry.env, port)) },
+    env: { ...process.env, ...withPorts(entry.env, port, ports) },
     shell: command.shell,
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
@@ -134,17 +156,22 @@ export const runUp = async (root: string): Promise<number> => {
     return 1;
   }
   const plan = planFor(root);
+  for (const entry of plan.skipped) process.stderr.write(`skipped ${entry.name}: ${entry.reason}\n`);
   if (plan.launches.length === 0) {
     process.stderr.write(`no launchable stacks in ${root}\n`);
     return 1;
   }
   process.stdout.write(`${formatBanner(plan).join("\n")}\n`);
-  if (plan.skipped.length > 0) process.stderr.write(`not launched (start them yourself): ${plan.skipped.join(", ")}\n`);
-
   for (const warning of plan.warnings) process.stderr.write(`warning: ${warning}\n`);
 
   const ports = await allocatePorts(plan.launches, new Set());
-  const children = plan.launches.map((entry, index) => launch(entry, ports[index] ?? null));
+  const byName = new Map(
+    plan.launches.flatMap((entry, index) => {
+      const port = ports[index] ?? null;
+      return port === null ? [] : [[entry.name, port] as const];
+    }),
+  );
+  const children = plan.launches.map((entry, index) => launch(entry, ports[index] ?? null, byName));
   const stopAll = (): void => {
     children.forEach(stopTree);
   };

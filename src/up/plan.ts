@@ -9,6 +9,8 @@ export const preloadUrl = packageFileUrl("preload/localhost-dns.mjs");
 
 export const portPlaceholder = "{port}";
 
+export const portOf = (name: string): string => `{port:${name}}`;
+
 const defaultBranches = new Set(["main", "master", "HEAD", ""]);
 const apiUrlKey = /API\w*(URL|ORIGIN|BASE|HOST)\b|^(VITE_|NEXT_PUBLIC_|PUBLIC_|NUXT_PUBLIC_)?BACKEND_URL$/i;
 const frontUrlKey =
@@ -19,16 +21,19 @@ export type Launch = {
   readonly name: string;
   readonly directory: string;
   readonly role: Stack["role"];
+  readonly script: string | null;
   readonly url: string;
   readonly appPort: boolean;
   readonly env: Readonly<Record<string, string>>;
 };
 
+export type SkippedApp = { readonly name: string; readonly directory: string; readonly reason: string };
+
 export type UpPlan = {
   readonly branch: string;
   readonly prefix: string;
   readonly launches: readonly Launch[];
-  readonly skipped: readonly string[];
+  readonly skipped: readonly SkippedApp[];
   readonly warnings: readonly string[];
 };
 
@@ -98,10 +103,22 @@ export const planUp = (
   const prefix = worktreePrefix(branch);
   const fromPortless = portlessNames(report.root);
   const base = baseName(report.root, report.root.split(/[\\/]/).at(-1) ?? "app");
-  const runnable = report.stacks.filter((stack) => stack.devCommand?.source.startsWith("package.json") ?? false);
-  const skipped = report.stacks.filter((stack) => !runnable.includes(stack)).map((stack) => stack.name);
+  const appFor = (stack: Stack): AppConfig => config.apps[normalizeDirectory(stack.directory)] ?? {};
+  const skipReason = (stack: Stack): string | null => {
+    if (appFor(stack).skip === true) return "skip: true in nfp.json";
+    if (stack.script === null) return `${stack.devCommand?.source ?? "no dev command"}; start it yourself`;
+    return null;
+  };
+  const runnable = report.stacks.filter((stack) => skipReason(stack) === null);
+  const skipped: SkippedApp[] = [
+    ...report.stacks.flatMap((stack) => {
+      const reason = skipReason(stack);
+      return reason === null ? [] : [{ name: stack.name, directory: stack.directory, reason }];
+    }),
+    ...report.skipped.map((entry) => ({ name: entry.directory, directory: entry.directory, reason: entry.reason })),
+  ];
   const configured = runnable.map((stack) => {
-    const app = config.apps[normalizeDirectory(stack.directory)] ?? {};
+    const app = appFor(stack);
     return { stack, app, role: app.role ?? stack.role };
   });
   const ordered = [
@@ -119,13 +136,18 @@ export const planUp = (
   });
   const firstFront = entries.find((entry) => entry.role === "front");
   const firstBack = entries.find((entry) => entry.role === "back");
-  const lookup = (reference: string): string | null => {
-    if (reference === "front") return firstFront?.url ?? null;
-    if (reference === "back") return firstBack?.url ?? null;
-    return entries.find((entry) => matches(entry, reference))?.url ?? null;
+  const find = (reference: string): Entry | undefined => {
+    if (reference === "front") return firstFront;
+    if (reference === "back") return firstBack;
+    return entries.find((entry) => matches(entry, reference));
+  };
+  const lookup = (reference: string): string | null => find(reference)?.url ?? null;
+  const portLookup = (reference: string): string | null => {
+    const entry = find(reference);
+    return entry === undefined ? null : portOf(entry.name);
   };
 
-  const launches = entries.map(({ stack, app, role, name, url }): Launch => {
+  const envs = entries.map(({ stack, app, role }): Record<string, string> => {
     const directory = join(report.root, stack.directory);
     const wired: Record<string, string> = {};
     if (role === "front" && firstBack) for (const key of apiUrlKeys(directory)) wired[key] = firstBack.url;
@@ -136,12 +158,19 @@ export const planUp = (
     const extra = Object.fromEntries(
       Object.entries(app.env ?? {}).map(([key, template]) => [
         key,
-        expandTemplate(template, { branch, url: lookup }, `nfp.json apps.${stack.directory}.env.${key}`),
+        expandTemplate(template, { branch, url: lookup, port: portLookup }, `nfp.json apps.${stack.directory}.env.${key}`),
       ]),
     );
-    const env = { PORTLESS_PREFIX: prefix, ...wired, ...nodeEnv, ...extra };
-    const appPort = Object.values(env).some((value) => value.includes(portPlaceholder));
-    return { stack: stack.name, name, directory, role, url, appPort, env };
+    return { PORTLESS_PREFIX: prefix, ...wired, ...nodeEnv, ...extra };
+  });
+  const values = envs.flatMap((env) => Object.values(env));
+  const launches = entries.map(({ stack, role, name, url }, index): Launch => {
+    const env = envs[index] ?? {};
+    const appPort =
+      Object.values(env).some((value) => value.includes(portPlaceholder)) ||
+      values.some((value) => value.includes(portOf(name)));
+    const directory = join(report.root, stack.directory);
+    return { stack: stack.name, name, directory, role, script: stack.script, url, appPort, env };
   });
   const warnings = entries.flatMap(({ stack, name }) => stack.warnings.map((warning) => `${name}: ${warning}`));
   return { branch, prefix, launches, skipped, warnings };

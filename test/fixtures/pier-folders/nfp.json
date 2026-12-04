@@ -1,0 +1,8 @@
+{
+  "apps": {
+    "deck": { "env": { "DECK_BACKEND_PORT": "{port:relay}" } },
+    "deck-react": { "env": { "DECK_BACKEND_PORT": "{port:back}", "DECK_BACKEND_URL": "{url:back}" } },
+    "packages/docs": { "skip": true },
+    "ghost": {}
+  }
+}

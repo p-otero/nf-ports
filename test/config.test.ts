@@ -24,10 +24,19 @@ describe("parseConfig", () => {
 });
 
 describe("expandTemplate", () => {
-  const context = { branch: "feat/dock", url: (reference: string) => (reference === "web" ? "https://w.localhost" : null) };
+  const context = {
+    branch: "feat/dock",
+    url: (reference: string) => (reference === "web" ? "https://w.localhost" : null),
+    port: (reference: string) => (reference === "api" ? "{port:api.dock}" : null),
+  };
 
   test("replaces branch and url tokens and leaves the port placeholder", () => {
     expect(expandTemplate("{url:web}/cb?b={branch}&p={port}", context, "x")).toBe("https://w.localhost/cb?b=feat/dock&p={port}");
+  });
+
+  test("turns a port reference into the placeholder of that app", () => {
+    expect(expandTemplate("{port:api}", context, "x")).toBe("{port:api.dock}");
+    expect(() => expandTemplate("{port:web}", context, "apps.web.env.P")).toThrow("apps.web.env.P: no app matches {port:web}");
   });
 
   test("fails on an unknown app", () => {

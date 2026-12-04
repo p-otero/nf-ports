@@ -12,9 +12,24 @@ Several worktrees run side by side without port clashes, over HTTPS, without adm
 
 ```sh
 npm install --save-dev nf-ports      # or: bun add -d nf-ports / pnpm add -D nf-ports
-npx nfp init                         # adds "postinstall": "nfp sync" and nfp.json
-npx nfp setup                        # once per machine: starts the proxy, trusts its CA
+npx nf-ports init                    # adds "postinstall": "nfp sync" and nfp.json
+npx nf-ports setup                   # once per machine: starts the proxy, trusts its CA
 ```
+
+The package installs two equivalent commands, `nfp` and `nf-ports`. Run them through your
+package manager:
+
+| Installed with | Run                                     |
+| -------------- | --------------------------------------- |
+| npm            | `npx nf-ports <command>` or `npx nfp …` |
+| Bun            | `bunx nfp <command>`                    |
+| pnpm           | `pnpm exec nfp <command>`               |
+| yarn           | `yarn nfp <command>`                    |
+
+`npx nfp` only works when npm installed the package: after `bun add`, npx does not see Bun's
+launchers and looks for a registry package called `nfp`, which is not this one. `npx nf-ports`
+always resolves to this package. Inside `package.json` scripts, plain `nfp` works with every
+package manager.
 
 `nfp sync` then runs on every install, including the first install of a new worktree. It merges
 the nfp scripts into `t3.json` and tells you when `nfp setup` is still needed. It never prompts,
@@ -42,9 +57,14 @@ nfp init
 
 ### `nfp up`
 
-Finds the apps from `package.json#workspaces` or `pnpm-workspace.yaml` and their `dev`,
-`start:dev`, `serve` or `start` script, tells fronts from backs by framework, and starts each one
-with `portless run`. The branch becomes the subdomain prefix.
+Finds the apps from `package.json#workspaces`, `pnpm-workspace.yaml` and the `apps` of
+`nfp.json`, picks each one's `dev`, `start:dev`, `serve` or `start` script, tells fronts from
+backs by framework, and starts each one with `portless run`. The branch becomes the subdomain
+prefix.
+
+Packages without one of those scripts, Procfile entries and apps with `"skip": true` are not
+started; `nfp up` and `nfp up --print` list them with the reason, and `nfp detect` shows where
+each app came from (workspace, root, `nfp.json` or Procfile).
 
 - API-URL keys in a front's `.env*` (`VITE_API_URL`, `NEXT_PUBLIC_API_URL`, `BACKEND_URL`, …) get
   the first back's URL.
@@ -73,6 +93,8 @@ for editor completion.
 {
   "$schema": "./node_modules/nf-ports/nfp.schema.json",
   "apps": {
+    "client": { "role": "front", "env": { "BACKEND_PORT": "{port:core}" } },
+    "tools/cli": { "skip": true },
     "services/core": {
       "name": "api.harbor",
       "role": "back",
@@ -88,7 +110,19 @@ for editor completion.
 }
 ```
 
-`{url:<ref>}` takes an app name, package name, directory, `front` or `back`.
+Keys under `apps` are directories relative to the repository root (`.` for the root). A
+directory that is not a workspace becomes an app as soon as it is listed, so fronts in plain
+folders need no `pnpm-workspace.yaml`. `"skip": true` leaves a workspace package out of `nfp up`.
+
+`env` values take three templates:
+
+- `{url:<ref>}`: the branch URL of an app.
+- `{port:<ref>}`: the port nfp picked for an app in this run, for a front that needs a backend
+  port number. The referenced app is started with that port, so each worktree keeps its own.
+- `{branch}`: the current branch.
+
+`<ref>` is an app name, package name, directory, `front` or `back`. `{port:<ref>}` only works in
+`apps` env, since `nfp e2e` runs outside `nfp up`.
 
 ## Development
 

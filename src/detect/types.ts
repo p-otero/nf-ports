@@ -16,9 +16,13 @@ export type PortFinding = {
 
 export type PortOverride = "env:PORT" | "flag:--port" | "env:PORT+flag:--port" | "env:other" | "manual";
 
+export type StackOrigin = "workspace" | "root" | "nfp.json" | "procfile";
+
 export type Stack = {
   readonly name: string;
   readonly directory: string;
+  readonly origin: StackOrigin;
+  readonly script: string | null;
   readonly role: StackRole;
   readonly framework: string | null;
   readonly devCommand: Evidence | null;
@@ -41,6 +45,12 @@ export type E2eConfig = {
   readonly override: string;
 };
 
+export type SkippedPackage = {
+  readonly directory: string;
+  readonly origin: StackOrigin;
+  readonly reason: string;
+};
+
 export type Orchestrator = "turbo" | "nx" | "procfile";
 
 export type DetectReport = {
@@ -50,5 +60,6 @@ export type DetectReport = {
   readonly orchestrators: readonly Orchestrator[];
   readonly portlessConfig: string | null;
   readonly stacks: readonly Stack[];
+  readonly skipped: readonly SkippedPackage[];
   readonly e2e: readonly E2eConfig[];
 };

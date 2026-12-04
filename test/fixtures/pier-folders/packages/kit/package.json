@@ -1,0 +1,7 @@
+{
+  "name": "@pier/kit",
+  "private": true,
+  "type": "module",
+  "bin": { "pier": "cli.mjs" },
+  "scripts": { "build": "node build.mjs" }
+}

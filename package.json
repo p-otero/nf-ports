@@ -1,6 +1,6 @@
 {
   "name": "nf-ports",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Per-worktree ports, .localhost names and e2e wiring through portless, plus T3 Code project scripts",
   "keywords": [
     "portless",
@@ -20,7 +20,8 @@
   },
   "type": "module",
   "bin": {
-    "nfp": "dist/bin.js"
+    "nfp": "dist/bin.js",
+    "nf-ports": "dist/bin.js"
   },
   "files": [
     "dist",
